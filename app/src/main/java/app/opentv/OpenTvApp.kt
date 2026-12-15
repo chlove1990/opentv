@@ -121,5 +121,26 @@ class OpenTvApp : Application(), ImageLoaderFactory {
             // the refresh button. ensureFeeds + auto-enable-by-region + matcher all live here.
             graph.epgRepository.syncAll(System.currentTimeMillis(), force = false)
         }
+
+        // PJYTV seed: on a fresh install with no sources of their own, preload the Korean TV
+        // playlist and sync it immediately, so the box lands straight on live channels with no
+        // manual source setup. Idempotent — only seeds while no enabled source exists.
+        appScope.launch {
+            runCatching {
+                val repo = graph.sourceRepository
+                if (repo.enabled().isEmpty()) {
+                    val id = repo.save(
+                        app.opentv.data.model.Source(
+                            name = "韩国电视直播",
+                            kind = app.opentv.data.model.SourceKind.M3U,
+                            url = "http://50.114.114.225:2087/pjytv/kr_all.m3u",
+                        ),
+                    )
+                    repo.byId(id)?.let {
+                        graph.catalogRepository.syncLive(it, System.currentTimeMillis())
+                    }
+                }
+            }
+        }
     }
 }
